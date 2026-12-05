@@ -1,43 +1,285 @@
 import { promises as fs } from "fs";
 import path from "path";
 import crypto from "crypto";
+import sharp from "sharp";
 import type { Project, ProjectInput } from "@/lib/project-types";
+import {
+  maxProjectFormBytes,
+  maxProjectImageBytes,
+  maxProjectImages
+} from "./upload-limits";
+import {
+  ensureProjectStorageDirectories,
+  getProjectStorageHealth,
+  projectBackupFile,
+  projectDataDir,
+  projectDataFile,
+  projectPlaceholderImage,
+  projectUploadDir,
+  projectUploadUrlPrefix
+} from "./project-storage";
 
-const dataDir = path.join(process.cwd(), "data");
-const dataFile = path.join(dataDir, "projects.json");
-const uploadDir = path.join(process.cwd(), "public", "uploads", "projects");
-const allowedImageTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
-const placeholderImage = "/uploads/projects/placeholder.svg";
+const emptyProjectStore = "[]";
+const fallbackTimestamp = "1970-01-01T00:00:00.000Z";
+const maxImagePixels = 25_000_000;
+const allowedUploadFormats = new Set(["jpeg", "png", "webp"]);
+const maxProjectImagesMessage = `A project can have at most ${maxProjectImages} images.`;
+const maxProjectImageSizeMessage = `Each image must be ${maxProjectImageBytes / (1024 * 1024)} MB or smaller.`;
+const invalidImageContentMessage = "Each upload must be a valid JPEG, PNG, or WebP image.";
 
-async function ensureStorage() {
-  await fs.mkdir(dataDir, { recursive: true });
-  await fs.mkdir(uploadDir, { recursive: true });
+export class ProjectValidationError extends Error {
+  readonly errors: Record<string, string>;
 
-  try {
-    await fs.access(dataFile);
-  } catch {
-    await fs.writeFile(dataFile, "[]", "utf8");
+  constructor(errors: Record<string, string>) {
+    super(Object.values(errors)[0] ?? "Project validation failed.");
+    this.name = "ProjectValidationError";
+    this.errors = errors;
   }
 }
 
-export async function getProjects(): Promise<Project[]> {
-  await ensureStorage();
-  const raw = await fs.readFile(dataFile, "utf8");
-  const projects = (JSON.parse(raw) as unknown[]).map(normalizeProject);
+class ImageValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ImageValidationError";
+  }
+}
 
+class ProjectStorageError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "ProjectStorageError";
+  }
+}
+
+// The project store is a single JSON file. Every read and mutation in this
+// process goes through this queue so a complete read-modify-write cannot
+// interleave with another operation. This is only a process-local lock: it
+// does not coordinate multiple Node.js processes, containers, or serverless
+// instances. Those deployments need a transactional database or a shared
+// locking service instead.
+let storageQueue: Promise<unknown> = Promise.resolve();
+
+function serializeStorageOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const result = storageQueue.then(operation, operation);
+  storageQueue = result.then(
+    () => undefined,
+    () => undefined
+  );
+
+  return result;
+}
+
+let storageInitialization: Promise<void> | null = null;
+
+function ensureStorage() {
+  if (!storageInitialization) {
+    storageInitialization = initializeStorage().catch((error) => {
+      storageInitialization = null;
+      throw error;
+    });
+  }
+
+  return storageInitialization;
+}
+
+async function initializeStorage() {
+  await ensureProjectStorageDirectories();
+
+  try {
+    const handle = await fs.open(projectDataFile, "wx", 0o600);
+    try {
+      await handle.writeFile(emptyProjectStore, "utf8");
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+
+  await cleanupTemporaryFiles();
+}
+
+async function cleanupTemporaryFiles() {
+  const files = await fs.readdir(projectDataDir);
+
+  await Promise.all(
+    files
+      .filter(
+        (file) =>
+          file.startsWith("projects.json.") && file.endsWith(".tmp")
+      )
+      .map((file) =>
+        fs.unlink(path.join(projectDataDir, file)).catch(() => undefined)
+      )
+  );
+}
+
+function temporaryFilePath(target: string) {
+  const name = `${path.basename(target)}.${process.pid}.${Date.now()}.${crypto
+    .randomBytes(8)
+    .toString("hex")}.tmp`;
+
+  return path.join(path.dirname(target), name);
+}
+
+async function writeFileAtomically(target: string, contents: string) {
+  const temporaryFile = temporaryFilePath(target);
+  let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
+
+  try {
+    handle = await fs.open(temporaryFile, "wx", 0o600);
+    await handle.writeFile(contents, "utf8");
+    await handle.sync();
+    await handle.close();
+    handle = null;
+
+    await fs.rename(temporaryFile, target);
+    await syncDirectory(path.dirname(target));
+  } catch (error) {
+    if (handle) await handle.close().catch(() => undefined);
+    await fs.unlink(temporaryFile).catch(() => undefined);
+    throw error;
+  }
+}
+
+async function syncDirectory(directory: string) {
+  let handle: Awaited<ReturnType<typeof fs.open>> | null = null;
+
+  try {
+    handle = await fs.open(directory, "r");
+    await handle.sync();
+  } catch {
+    // Directory fsync is a durability best-effort. Some filesystems do not
+    // allow opening or syncing a directory, but the rename is still atomic.
+  } finally {
+    if (handle) await handle.close().catch(() => undefined);
+  }
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function parseProjects(raw: string): Project[] {
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    throw new ProjectStorageError(
+      "Project storage contains invalid JSON.",
+      { cause: error }
+    );
+  }
+
+  if (!Array.isArray(parsed)) {
+    throw new ProjectStorageError(
+      "Project storage must contain a JSON array."
+    );
+  }
+
+  return parsed.map((value, index) => {
+    if (!isPlainRecord(value)) {
+      throw new ProjectStorageError(
+        `Project storage entry ${index} is not an object.`
+      );
+    }
+
+    return normalizeProject(value, index);
+  });
+}
+
+function sortProjects(projects: Project[]) {
   return projects.sort(
     (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
   );
 }
 
-export async function getProjectBySlug(slug: string): Promise<Project | null> {
-  const projects = await getProjects();
-  return projects.find((project) => project.slug === slug) || null;
+async function readProjectsFromDisk(): Promise<Project[]> {
+  await ensureStorage();
+
+  try {
+    const raw = await fs.readFile(projectDataFile, "utf8");
+    return parseProjects(raw);
+  } catch (primaryError) {
+    return recoverProjectsFromBackup(primaryError);
+  }
+}
+
+async function recoverProjectsFromBackup(
+  primaryError: unknown
+): Promise<Project[]> {
+  let backupRaw: string;
+
+  try {
+    backupRaw = await fs.readFile(projectBackupFile, "utf8");
+  } catch {
+    throw new ProjectStorageError(
+      "Project storage is corrupted and no readable backup is available.",
+      { cause: primaryError }
+    );
+  }
+
+  let projects: Project[];
+
+  try {
+    projects = parseProjects(backupRaw);
+  } catch (backupError) {
+    throw new ProjectStorageError(
+      "Project storage is corrupted and the backup is also invalid.",
+      { cause: backupError }
+    );
+  }
+
+  await writeFileAtomically(projectDataFile, backupRaw);
+  console.warn("Recovered project storage from the last known good backup.");
+
+  return projects;
+}
+
+async function backupCurrentProjects() {
+  let raw: string;
+
+  try {
+    raw = await fs.readFile(projectDataFile, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+
+  try {
+    parseProjects(raw);
+  } catch {
+    console.warn(
+      "Skipped project storage backup because the current file is invalid."
+    );
+    return;
+  }
+
+  await writeFileAtomically(projectBackupFile, raw);
 }
 
 async function writeProjects(projects: Project[]) {
   await ensureStorage();
-  await fs.writeFile(dataFile, JSON.stringify(projects, null, 2), "utf8");
+  const serialized = JSON.stringify(projects, null, 2);
+
+  await backupCurrentProjects();
+  await writeFileAtomically(projectDataFile, serialized);
+}
+
+export { getProjectStorageHealth };
+
+export async function getProjects(): Promise<Project[]> {
+  return serializeStorageOperation(async () => {
+    const projects = await readProjectsFromDisk();
+    return sortProjects(projects);
+  });
+}
+
+export async function getProjectBySlug(slug: string): Promise<Project | null> {
+  const projects = await getProjects();
+  return projects.find((project) => project.slug === slug) || null;
 }
 
 function validateProjectInput(input: ProjectInput) {
@@ -58,97 +300,507 @@ function validateProjectInput(input: ProjectInput) {
   return errors;
 }
 
-async function saveUploadedImages(files: File[]): Promise<string[]> {
-  const uploads = await Promise.all(files.map((file) => saveUploadedImage(file)));
-  return uploads.filter(Boolean) as string[];
+type EncodedUpload = {
+  bytes: Buffer;
+  extension: string;
+};
+
+type BodyReadResult =
+  | { ok: true; body: ArrayBuffer }
+  | { ok: false; reason: "too_large" | "invalid_body" };
+
+function emptyProjectInput(): ProjectInput {
+  return {
+    title: "",
+    shortDescription: "",
+    fullDescription: "",
+    techStack: [],
+    features: [],
+    liveUrl: ""
+  };
 }
 
-export async function projectInputFromRequest(request: Request) {
-  const formData = await request.formData();
-  const images = await saveUploadedImages(formData.getAll("images") as File[]);
-  const input = projectInputFromForm(formData, images);
+function baseContentType(request: Request) {
+  return (request.headers.get("content-type") ?? "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+}
+
+async function readBodyWithLimit(request: Request): Promise<BodyReadResult> {
+  const contentLengthHeader = request.headers.get("content-length");
+
+  if (contentLengthHeader !== null) {
+    const contentLength = Number(contentLengthHeader);
+
+    if (!Number.isFinite(contentLength) || contentLength < 0) {
+      return { ok: false, reason: "invalid_body" };
+    }
+
+    if (contentLength > maxProjectFormBytes) {
+      return { ok: false, reason: "too_large" };
+    }
+  }
+
+  if (!request.body) {
+    return { ok: true, body: new ArrayBuffer(0) };
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+
+      totalBytes += value.byteLength;
+      if (totalBytes > maxProjectFormBytes) {
+        await reader.cancel().catch(() => undefined);
+        return { ok: false, reason: "too_large" };
+      }
+
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, reason: "invalid_body" };
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // The reader may already be closed after cancellation.
+    }
+  }
+
+  const body = new ArrayBuffer(totalBytes);
+  const bodyBytes = new Uint8Array(body);
+  let offset = 0;
+
+  for (const chunk of chunks) {
+    bodyBytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  return { ok: true, body };
+}
+
+async function encodeUploadedImage(file: File): Promise<EncodedUpload> {
+  if (file.size > maxProjectImageBytes) {
+    throw new ImageValidationError(maxProjectImageSizeMessage);
+  }
+
+  let bytes: Buffer;
+
+  try {
+    bytes = Buffer.from(await file.arrayBuffer());
+  } catch {
+    throw new ImageValidationError("The uploaded image could not be read.");
+  }
+
+  if (bytes.length === 0) {
+    throw new ImageValidationError("The uploaded image is empty.");
+  }
+
+  if (bytes.length > maxProjectImageBytes) {
+    throw new ImageValidationError(maxProjectImageSizeMessage);
+  }
+
+  let format: string | undefined;
+
+  try {
+    const metadata = await sharp(bytes, {
+      failOn: "error",
+      limitInputPixels: maxImagePixels
+    }).metadata();
+    format = metadata.format;
+  } catch {
+    throw new ImageValidationError(invalidImageContentMessage);
+  }
+
+  if (!format || !allowedUploadFormats.has(format)) {
+    throw new ImageValidationError(
+      "Only JPEG, PNG, or WebP images are allowed."
+    );
+  }
+
+  let encoded: Buffer;
+
+  try {
+    const pipeline = sharp(bytes, {
+      failOn: "error",
+      limitInputPixels: maxImagePixels
+    }).rotate();
+
+    if (format === "jpeg") {
+      encoded = await pipeline.jpeg({ quality: 85, mozjpeg: true }).toBuffer();
+    } else if (format === "png") {
+      encoded = await pipeline.png({ compressionLevel: 9 }).toBuffer();
+    } else {
+      encoded = await pipeline.webp({ quality: 85 }).toBuffer();
+    }
+  } catch {
+    throw new ImageValidationError("The uploaded image could not be processed.");
+  }
+
+  if (encoded.length === 0 || encoded.length > maxProjectImageBytes) {
+    throw new ImageValidationError(maxProjectImageSizeMessage);
+  }
+
+  return {
+    bytes: encoded,
+    extension: format === "jpeg" ? "jpg" : format
+  };
+}
+
+async function writeEncodedImage({ bytes, extension }: EncodedUpload) {
+  await ensureStorage();
+
+  const fileName = `${crypto.randomUUID()}.${extension}`;
+  const filePath = path.resolve(projectUploadDir, fileName);
+  const relativePath = path.relative(projectUploadDir, filePath);
+
+  if (
+    !relativePath ||
+    relativePath.startsWith("..") ||
+    path.isAbsolute(relativePath) ||
+    relativePath.includes(path.sep)
+  ) {
+    throw new Error("Refusing to write an upload outside the upload directory.");
+  }
+
+  await fs.writeFile(filePath, bytes, { flag: "wx", mode: 0o644 });
+  return `${projectUploadUrlPrefix}${fileName}`;
+}
+
+function uploadedFilePathFromUrl(url: string) {
+  if (
+    typeof url !== "string" ||
+    !url.startsWith(projectUploadUrlPrefix)
+  ) {
+    return null;
+  }
+
+  const fileName = url.slice(projectUploadUrlPrefix.length);
+  if (!fileName || fileName === "placeholder.svg") return null;
+  if (path.basename(fileName) !== fileName) return null;
+  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(fileName)) return null;
+
+  const filePath = path.resolve(projectUploadDir, fileName);
+  if (path.dirname(filePath) !== projectUploadDir) return null;
+
+  return filePath;
+}
+
+async function removeUploadedFiles(urls: string[]) {
+  await Promise.all(
+    urls.map(async (url) => {
+      const filePath = uploadedFilePathFromUrl(url);
+      if (!filePath) return;
+
+      try {
+        await fs.unlink(filePath);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+          console.warn(`Could not remove unused project image ${url}.`, error);
+        }
+      }
+    })
+  );
+}
+
+export async function cleanupUploadedImages(urls: string[]) {
+  await removeUploadedFiles(urls);
+}
+
+async function cleanupUnreferencedImages(urls: string[], projects: Project[]) {
+  const referenced = new Set(projects.flatMap((project) => project.images));
+  await removeUploadedFiles(urls.filter((url) => !referenced.has(url)));
+}
+
+function countLimitedImages(images: string[]) {
+  return images.filter((image) => image !== projectPlaceholderImage).length;
+}
+
+function dedupe(values: string[]) {
+  return Array.from(new Set(values));
+}
+
+export async function projectInputFromRequest(
+  request: Request,
+  options: { project?: Project | null } = {}
+) {
+  const contentType = baseContentType(request);
+
+  if (
+    contentType !== "multipart/form-data" &&
+    contentType !== "application/x-www-form-urlencoded"
+  ) {
+    return {
+      input: emptyProjectInput(),
+      errors: {
+        form: "Project uploads must be sent as multipart/form-data."
+      },
+      uploadedImages: [] as string[]
+    };
+  }
+
+  const bodyResult = await readBodyWithLimit(request);
+
+  if (!bodyResult.ok) {
+    return {
+      input: emptyProjectInput(),
+      errors: {
+        form:
+          bodyResult.reason === "too_large"
+            ? `Upload is too large. The request body must be ${
+                maxProjectFormBytes / (1024 * 1024)
+              } MB or smaller.`
+            : "The upload request body could not be read."
+      },
+      uploadedImages: [] as string[]
+    };
+  }
+
+  let formData: FormData;
+
+  try {
+    formData = await new Response(bodyResult.body, {
+      headers: {
+        "content-type": request.headers.get("content-type") ?? ""
+      }
+    }).formData();
+  } catch {
+    return {
+      input: emptyProjectInput(),
+      errors: { form: "The project form data could not be parsed." },
+      uploadedImages: [] as string[]
+    };
+  }
+
+  const input = projectInputFromForm(formData);
+  const errors = validateProjectInput(input);
+  const imageEntries = formData.getAll("images");
+  const files: File[] = [];
+  let hasNonFileImageEntry = false;
+
+  for (const entry of imageEntries) {
+    if (typeof entry === "string") {
+      hasNonFileImageEntry = true;
+      continue;
+    }
+
+    if (entry.size === 0) continue;
+    files.push(entry);
+  }
+
+  if (hasNonFileImageEntry) {
+    errors.images = "Image uploads must be provided as files.";
+  }
+
+  const currentProject = options.project ?? null;
+  const retainedField = formData.get("existingImages");
+  let retainedImages: string[] | undefined;
+
+  if (retainedField !== null) {
+    if (!currentProject) {
+      errors.existingImages =
+        "existingImages can only be used when updating a project.";
+    } else {
+      try {
+        const parsed = JSON.parse(String(retainedField)) as unknown;
+
+        if (
+          !Array.isArray(parsed) ||
+          parsed.some((value) => typeof value !== "string")
+        ) {
+          throw new Error("invalid image list");
+        }
+
+        retainedImages = dedupe(
+          parsed.filter((value): value is string =>
+            currentProject.images.includes(value)
+          )
+        );
+      } catch {
+        errors.existingImages = "The existing image selection is invalid.";
+      }
+    }
+  }
+
+  const baseImageCount = retainedImages
+    ? countLimitedImages(retainedImages)
+    : currentProject
+      ? countLimitedImages(currentProject.images)
+      : 0;
+
+  if (
+    !errors.images &&
+    baseImageCount + files.length > maxProjectImages
+  ) {
+    errors.images = maxProjectImagesMessage;
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return {
+      input: { ...input, images: [] },
+      errors,
+      uploadedImages: [] as string[]
+    };
+  }
+
+  const encodedImages: EncodedUpload[] = [];
+
+  try {
+    for (const file of files) {
+      encodedImages.push(await encodeUploadedImage(file));
+    }
+  } catch (error) {
+    return {
+      input: { ...input, images: [] },
+      errors: {
+        images:
+          error instanceof ImageValidationError
+            ? error.message
+            : invalidImageContentMessage
+      },
+      uploadedImages: [] as string[]
+    };
+  }
+
+  const uploadedImages: string[] = [];
+
+  try {
+    for (const encodedImage of encodedImages) {
+      uploadedImages.push(await writeEncodedImage(encodedImage));
+    }
+  } catch (error) {
+    await cleanupUploadedImages(uploadedImages);
+    throw error;
+  }
+
+  input.images = uploadedImages;
+  input.retainedImages = retainedImages;
 
   return {
     input,
-    errors: validateProjectInput(input)
+    errors: {} as Record<string, string>,
+    uploadedImages
   };
-}
-
-async function saveUploadedImage(file: File | null): Promise<string | undefined> {
-  if (!file || file.size === 0) return undefined;
-  if (!allowedImageTypes.has(file.type)) {
-    throw new Error("Only JPG, PNG, WebP, or GIF images are allowed.");
-  }
-
-  await ensureStorage();
-  const extension = getExtension(file.name, file.type);
-  const fileName = `${Date.now()}-${crypto.randomBytes(8).toString("hex")}.${extension}`;
-  const bytes = Buffer.from(await file.arrayBuffer());
-
-  await fs.writeFile(path.join(uploadDir, fileName), bytes);
-  return `/uploads/projects/${fileName}`;
 }
 
 export async function createProject(input: ProjectInput): Promise<Project> {
-  const projects = await getProjects();
-  const now = new Date().toISOString();
-  const slug = uniqueSlug(input.slug || slugify(input.title), projects);
-  const project: Project = {
-    id: crypto.randomUUID(),
-    slug,
-    title: input.title,
-    shortDescription: input.shortDescription,
-    fullDescription: input.fullDescription,
-    images: input.images?.length ? input.images : [placeholderImage],
-    techStack: input.techStack,
-    features: input.features,
-    liveUrl: input.liveUrl,
-    githubUrl: input.githubUrl,
-    createdAt: now,
-    updatedAt: now
-  };
+  return serializeStorageOperation(async () => {
+    const projects = await readProjectsFromDisk();
+    const images = dedupe((input.images ?? []).filter(Boolean));
 
-  await writeProjects([project, ...projects]);
-  return project;
+    if (countLimitedImages(images) > maxProjectImages) {
+      throw new ProjectValidationError({ images: maxProjectImagesMessage });
+    }
+
+    const now = new Date().toISOString();
+    const slug = uniqueSlug(input.slug || slugify(input.title), projects);
+    const project: Project = {
+      id: crypto.randomUUID(),
+      slug,
+      title: input.title,
+      shortDescription: input.shortDescription,
+      fullDescription: input.fullDescription,
+      images: images.length ? images : [projectPlaceholderImage],
+      techStack: input.techStack,
+      features: input.features,
+      liveUrl: input.liveUrl,
+      githubUrl: input.githubUrl,
+      createdAt: now,
+      updatedAt: now
+    };
+
+    await writeProjects([project, ...projects]);
+    return project;
+  });
+}
+
+export async function getProjectById(id: string): Promise<Project | null> {
+  const projects = await getProjects();
+  return projects.find((project) => project.id === id) || null;
 }
 
 export async function updateProject(id: string, input: ProjectInput): Promise<Project | null> {
-  const projects = await getProjects();
-  const index = projects.findIndex((project) => project.id === id);
-  if (index === -1) return null;
-  const otherProjects = projects.filter((project) => project.id !== id);
+  return serializeStorageOperation(async () => {
+    const projects = await readProjectsFromDisk();
+    const index = projects.findIndex((project) => project.id === id);
+    if (index === -1) return null;
+    const otherProjects = projects.filter((project) => project.id !== id);
+    const previous = projects[index];
 
-  const updated: Project = {
-    ...projects[index],
-    slug: uniqueSlug(input.slug || slugify(input.title), otherProjects),
-    title: input.title,
-    shortDescription: input.shortDescription,
-    fullDescription: input.fullDescription,
-    images: input.images?.length
-      ? [...projects[index].images, ...input.images]
-      : projects[index].images,
-    techStack: input.techStack,
-    features: input.features,
-    liveUrl: input.liveUrl,
-    githubUrl: input.githubUrl,
-    updatedAt: new Date().toISOString()
-  };
+    const baseImages =
+      input.retainedImages !== undefined
+        ? dedupe(
+            input.retainedImages.filter((url) =>
+              previous.images.includes(url)
+            )
+          )
+        : previous.images;
+    const images = dedupe([
+      ...baseImages,
+      ...(input.images ?? []).filter(Boolean)
+    ]);
 
-  projects[index] = updated;
-  await writeProjects(projects);
-  return updated;
+    if (countLimitedImages(images) > maxProjectImages) {
+      throw new ProjectValidationError({ images: maxProjectImagesMessage });
+    }
+
+    const finalImages = images.length ? images : [projectPlaceholderImage];
+    const removedImages = previous.images.filter(
+      (url) => !finalImages.includes(url)
+    );
+
+    const updated: Project = {
+      ...previous,
+      slug: uniqueSlug(input.slug || slugify(input.title), otherProjects),
+      title: input.title,
+      shortDescription: input.shortDescription,
+      fullDescription: input.fullDescription,
+      images: finalImages,
+      techStack: input.techStack,
+      features: input.features,
+      liveUrl: input.liveUrl,
+      githubUrl: input.githubUrl,
+      updatedAt: new Date().toISOString()
+    };
+
+    projects[index] = updated;
+    await writeProjects(projects);
+
+    await cleanupUnreferencedImages(removedImages, projects).catch((error) => {
+      console.warn("Could not clean up replaced project images.", error);
+    });
+
+    return updated;
+  });
 }
 
 export async function deleteProject(id: string): Promise<boolean> {
-  const projects = await getProjects();
-  const nextProjects = projects.filter((project) => project.id !== id);
-  if (nextProjects.length === projects.length) return false;
+  return serializeStorageOperation(async () => {
+    const projects = await readProjectsFromDisk();
+    const deletedProject = projects.find((project) => project.id === id);
+    if (!deletedProject) return false;
 
-  await writeProjects(nextProjects);
-  return true;
+    const nextProjects = projects.filter((project) => project.id !== id);
+    await writeProjects(nextProjects);
+
+    await cleanupUnreferencedImages(deletedProject.images, nextProjects).catch(
+      (error) => {
+        console.warn("Could not clean up deleted project images.", error);
+      }
+    );
+
+    return true;
+  });
 }
 
-function projectInputFromForm(formData: FormData, images?: string[]): ProjectInput {
+function projectInputFromForm(formData: FormData): ProjectInput {
   const techStack = String(formData.get("techStack") || "")
     .split(",")
     .map((item) => item.trim())
@@ -163,7 +815,6 @@ function projectInputFromForm(formData: FormData, images?: string[]): ProjectInp
     title: String(formData.get("title") || "").trim(),
     shortDescription: String(formData.get("shortDescription") || "").trim(),
     fullDescription: String(formData.get("fullDescription") || "").trim(),
-    images,
     techStack,
     features,
     liveUrl: String(formData.get("liveUrl") || "").trim(),
@@ -188,15 +839,6 @@ function isValidUrl(value: string) {
   }
 }
 
-function getExtension(fileName: string, mimeType: string) {
-  const extension = fileName.split(".").pop()?.toLowerCase();
-  if (extension && ["jpg", "jpeg", "png", "webp", "gif"].includes(extension)) {
-    return extension;
-  }
-
-  return mimeType.split("/")[1] || "png";
-}
-
 function uniqueSlug(slug: string, projects: Project[]) {
   const base = slugify(slug);
   let candidate = base;
@@ -210,19 +852,39 @@ function uniqueSlug(slug: string, projects: Project[]) {
   return candidate;
 }
 
-function normalizeProject(value: unknown): Project {
-  const project = toRecord(value);
+function stableLegacyId(project: Record<string, unknown>, index = 0) {
+  const digest = crypto
+    .createHash("sha256")
+    .update(`${JSON.stringify(project)}:${index}`)
+    .digest("hex");
+
+  const uuid = digest.slice(0, 32).split("");
+  uuid[12] = "5";
+  uuid[16] = ["8", "9", "a", "b"][parseInt(uuid[16], 16) % 4];
+
+  return `${uuid.slice(0, 8).join("")}-${uuid.slice(8, 12).join("")}-${uuid
+    .slice(12, 16)
+    .join("")}-${uuid.slice(16, 20).join("")}-${uuid.slice(20).join("")}`;
+}
+
+function normalizeProject(value: Record<string, unknown>, index = 0): Project {
+  const project = value;
   const title = String(project.title || "Untitled Project");
   const legacyImage = typeof project.imageUrl === "string" ? project.imageUrl : undefined;
   const images = toStringArray(project.images);
-  const firstImage = legacyImage || images[0] || placeholderImage;
-  const createdAt = String(project.createdAt || new Date().toISOString());
-  const updatedAt = project.updatedAt || createdAt;
+  const firstImage = legacyImage || images[0] || projectPlaceholderImage;
+  const createdAt = String(
+    project.createdAt || project.updatedAt || fallbackTimestamp
+  );
+  const updatedAt = String(project.updatedAt || createdAt);
   const techStack = toStringArray(project.techStack);
   const legacyTechnologies = toStringArray(project.technologies);
 
   return {
-    id: String(project.id || crypto.randomUUID()),
+    id:
+      project.id != null && String(project.id).trim()
+        ? String(project.id)
+        : stableLegacyId(project, index),
     slug: String(project.slug || slugify(title)),
     title,
     shortDescription: String(project.shortDescription || project.description || ""),
@@ -233,12 +895,8 @@ function normalizeProject(value: unknown): Project {
     liveUrl: String(project.liveUrl || ""),
     githubUrl: typeof project.githubUrl === "string" ? project.githubUrl : undefined,
     createdAt,
-    updatedAt: String(updatedAt)
+    updatedAt
   };
-}
-
-function toRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
 }
 
 function toStringArray(value: unknown): string[] {

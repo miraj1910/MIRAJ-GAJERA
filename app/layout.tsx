@@ -2,7 +2,13 @@ import type { Metadata, Viewport } from "next";
 import { SiteShell } from "@/components/site-shell";
 import "./globals.css";
 
+const configuredSiteUrl = process.env.SITE_URL;
+const metadataBase = configuredSiteUrl
+  ? new URL(configuredSiteUrl)
+  : new URL("http://localhost:3000");
+
 export const metadata: Metadata = {
+  metadataBase,
   title: "Nexus Portfolio | Embedded Systems & Software",
   description:
     "Personal portfolio for web technologies, embedded systems, and performance-focused engineering.",

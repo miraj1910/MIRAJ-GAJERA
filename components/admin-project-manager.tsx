@@ -4,6 +4,11 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { Project } from "@/lib/project-types";
+import {
+  maxProjectImageBytes,
+  maxProjectImages,
+  projectImageAccept
+} from "@/lib/upload-limits";
 
 type FormState = {
   id?: string;
@@ -23,6 +28,11 @@ type ProjectFieldConfig = {
   placeholder?: string;
   required?: boolean;
   input: typeof AdminInput | typeof AdminTextarea;
+};
+
+type ApiResponseBody = {
+  error?: unknown;
+  errors?: unknown;
 };
 
 const emptyForm: FormState = {
@@ -75,6 +85,49 @@ const projectFields: ProjectFieldConfig[] = [
   }
 ];
 
+async function readApiResponse(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text.trim()) return null;
+
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function getApiErrorMessage(
+  body: unknown,
+  fallback: string,
+  status?: number
+) {
+  if (body && typeof body === "object") {
+    const responseBody = body as ApiResponseBody;
+
+    if (typeof responseBody.error === "string" && responseBody.error.trim()) {
+      return responseBody.error;
+    }
+
+    if (
+      responseBody.errors &&
+      typeof responseBody.errors === "object" &&
+      !Array.isArray(responseBody.errors)
+    ) {
+      const messages = Object.values(responseBody.errors).filter(
+        (value): value is string => typeof value === "string" && Boolean(value.trim())
+      );
+
+      if (messages.length) return messages.join(" ");
+    }
+  }
+
+  return status ? `${fallback} (HTTP ${status}).` : fallback;
+}
+
+function isProjectResponse(value: unknown): value is Project {
+  return value !== null && typeof value === "object" && "id" in value;
+}
+
 export function AdminProjectManager({
   initialProjects
 }: {
@@ -86,6 +139,8 @@ export function AdminProjectManager({
   const [images, setImages] = useState<File[]>([]);
   const [message, setMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const isEditing = Boolean(form.id);
 
   const activeProject = useMemo(
@@ -121,6 +176,8 @@ export function AdminProjectManager({
 
   async function saveProject(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSaving) return;
+
     setIsSaving(true);
     setMessage("");
 
@@ -135,40 +192,67 @@ export function AdminProjectManager({
     formData.set("githubUrl", form.githubUrl);
     images.forEach((image) => formData.append("images", image));
 
-    const response = await fetch(isEditing ? `/api/projects/${form.id}` : "/api/projects", {
-      method: isEditing ? "PUT" : "POST",
-      body: formData
-    });
+    try {
+      const response = await fetch(
+        isEditing ? `/api/projects/${form.id}` : "/api/projects",
+        {
+          method: isEditing ? "PUT" : "POST",
+          body: formData
+        }
+      );
+      const body = await readApiResponse(response);
 
-    if (!response.ok) {
-      const body = await response.json();
-      setMessage(body.error || Object.values(body.errors || {}).join(" ") || "Save failed.");
+      if (!response.ok) {
+        setMessage(getApiErrorMessage(body, "SAVE_FAILED", response.status));
+        return;
+      }
+
+      if (!isProjectResponse(body)) {
+        setMessage("SAVE_FAILED_INVALID_RESPONSE");
+        return;
+      }
+
+      const saved = body;
+      setProjects((current) =>
+        isEditing
+          ? current.map((project) => (project.id === saved.id ? saved : project))
+          : [saved, ...current]
+      );
+      resetForm();
+      setMessage("PROJECT_RECORD_SAVED");
+      router.refresh();
+    } catch {
+      setMessage("SAVE_FAILED_NETWORK");
+    } finally {
       setIsSaving(false);
-      return;
     }
-
-    const saved = (await response.json()) as Project;
-    setProjects((current) =>
-      isEditing
-        ? current.map((project) => (project.id === saved.id ? saved : project))
-        : [saved, ...current]
-    );
-    resetForm();
-    setMessage("PROJECT_RECORD_SAVED");
-    setIsSaving(false);
-    router.refresh();
   }
 
-  async function removeProject(projectId: string) {
-    const response = await fetch(`/api/projects/${projectId}`, { method: "DELETE" });
-    if (!response.ok) {
-      setMessage("DELETE_FAILED");
-      return;
-    }
+  async function removeProject() {
+    if (!deleteTarget || isDeleting) return;
 
-    setProjects((current) => current.filter((project) => project.id !== projectId));
-    if (form.id === projectId) resetForm();
-    router.refresh();
+    const projectId = deleteTarget.id;
+    setIsDeleting(true);
+    setMessage("");
+
+    try {
+      const response = await fetch(`/api/projects/${projectId}`, { method: "DELETE" });
+      const body = await readApiResponse(response);
+
+      if (!response.ok) {
+        setMessage(getApiErrorMessage(body, "DELETE_FAILED", response.status));
+        return;
+      }
+
+      setProjects((current) => current.filter((project) => project.id !== projectId));
+      if (form.id === projectId) resetForm();
+      setDeleteTarget(null);
+      router.refresh();
+    } catch {
+      setMessage("DELETE_FAILED_NETWORK");
+    } finally {
+      setIsDeleting(false);
+    }
   }
 
   async function logout() {
@@ -192,6 +276,7 @@ export function AdminProjectManager({
           className="focus-ring h-10 rounded border border-white/[0.15] px-4 font-mono text-xs text-shell-text transition hover:border-shell-green hover:text-shell-green"
           type="button"
           onClick={logout}
+          disabled={isSaving || isDeleting}
         >
           LOG_OUT
         </button>
@@ -218,10 +303,14 @@ export function AdminProjectManager({
               <input
                 className="mt-2 w-full border border-white/[0.12] bg-shell-black p-3 font-mono text-xs text-shell-muted file:mr-4 file:rounded file:border-0 file:bg-shell-green file:px-3 file:py-2 file:font-mono file:text-xs file:font-bold file:text-shell-black"
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
+                accept={projectImageAccept}
                 multiple
                 onChange={(event) => setImages(Array.from(event.target.files || []))}
               />
+              <span className="mt-2 block font-mono text-[10px] uppercase tracking-[0.14em] text-shell-muted">
+                JPG, PNG or WebP · up to {maxProjectImages} images ·{" "}
+                {maxProjectImageBytes / (1024 * 1024)} MB each
+              </span>
             </label>
             {activeProject ? (
               <div className="relative aspect-video overflow-hidden border border-white/[0.12]">
@@ -255,6 +344,7 @@ export function AdminProjectManager({
                 className="focus-ring h-11 rounded border border-white/[0.15] px-5 font-mono text-sm font-bold text-shell-text"
                 type="button"
                 onClick={resetForm}
+                disabled={isSaving}
               >
                 CANCEL
               </button>
@@ -288,15 +378,19 @@ export function AdminProjectManager({
                         className="focus-ring h-9 rounded bg-shell-green px-4 font-mono text-xs font-bold text-shell-black"
                         type="button"
                         onClick={() => editProject(project)}
+                        disabled={isSaving || isDeleting}
                       >
                         EDIT
                       </button>
                       <button
                         className="focus-ring h-9 rounded border border-white/[0.15] px-4 font-mono text-xs font-bold text-shell-text transition hover:border-shell-green hover:text-shell-green"
                         type="button"
-                        onClick={() => removeProject(project.id)}
+                        onClick={() => setDeleteTarget(project)}
+                        disabled={isDeleting}
                       >
-                        DELETE
+                        {isDeleting && deleteTarget?.id === project.id
+                          ? "DELETING..."
+                          : "DELETE"}
                       </button>
                     </div>
                   </div>
@@ -312,6 +406,56 @@ export function AdminProjectManager({
           )}
         </div>
       </div>
+
+      {deleteTarget ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !isDeleting) {
+              setDeleteTarget(null);
+            }
+          }}
+        >
+          <div
+            className="terminal-border w-full max-w-lg p-6 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-project-title"
+          >
+            <p className="font-mono text-xs uppercase tracking-[0.2em] text-shell-green">
+              CONFIRM_PROJECT_DELETION
+            </p>
+            <h2
+              id="delete-project-title"
+              className="mt-4 font-mono text-xl font-bold text-shell-text"
+            >
+              Delete “{deleteTarget.title}”?
+            </h2>
+            <p className="mt-3 text-sm leading-6 text-shell-muted">
+              This removes the project record and any unused uploaded images. This action cannot be undone from the admin panel.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-end gap-3">
+              <button
+                className="focus-ring h-10 rounded border border-white/[0.15] px-4 font-mono text-xs font-bold text-shell-text transition hover:border-shell-green hover:text-shell-green"
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={isDeleting}
+              >
+                CANCEL
+              </button>
+              <button
+                className="focus-ring h-10 rounded bg-red-500 px-4 font-mono text-xs font-bold text-white transition hover:bg-red-400"
+                type="button"
+                onClick={removeProject}
+                disabled={isDeleting}
+              >
+                {isDeleting ? "DELETING..." : "CONFIRM_DELETE"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

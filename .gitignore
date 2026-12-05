@@ -28,3 +28,12 @@ Thumbs.db
 
 # cache
 .cache/
+
+# runtime auth state
+data/revoked-sessions.json
+
+# project storage runtime state
+data/projects.json.backup
+
+# temporary files
+data/*.tmp

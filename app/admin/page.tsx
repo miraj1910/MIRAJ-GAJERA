@@ -1,13 +1,11 @@
 import { AdminLoginForm } from "@/components/admin-login-form";
-import { AdminProjectManager } from "@/components/admin-project-manager";
 import { isAdminRequest } from "@/lib/auth";
-import { getProjects } from "@/lib/projects";
+import { redirect } from "next/navigation";
 
 export default async function AdminPage() {
-  if (!isAdminRequest()) {
+  if (!(await isAdminRequest())) {
     return <AdminLoginForm />;
   }
 
-  const projects = await getProjects();
-  return <AdminProjectManager initialProjects={projects} />;
+  redirect("/admin/projects");
 }

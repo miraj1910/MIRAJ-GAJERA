@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Project } from "@/lib/project-types";
 import {
   Github,
@@ -76,6 +76,64 @@ function SectionTitle({
 export function Header() {
   const pathname = usePathname();
   const [isLogoOpen, setIsLogoOpen] = useState(false);
+  const [modalStatus, setModalStatus] = useState("");
+  const modalRef = useRef<HTMLDivElement>(null);
+
+  const openLogoPreview = useCallback(() => {
+    setModalStatus("Profile picture preview opened.");
+    setIsLogoOpen(true);
+  }, []);
+
+  const closeLogoPreview = useCallback(() => {
+    setModalStatus("Profile picture preview closed.");
+    setIsLogoOpen(false);
+  }, []);
+
+  useEffect(() => {
+    if (!isLogoOpen) return;
+
+    const previousFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const modal = modalRef.current;
+    const focusable = modal
+      ? Array.from(
+          modal.querySelectorAll<HTMLElement>(
+            "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"
+          )
+        ).filter((element) => !element.hasAttribute("disabled"))
+      : [];
+
+    (focusable[0] || modal)?.focus();
+
+    function handleModalKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeLogoPreview();
+        return;
+      }
+
+      if (event.key !== "Tab" || focusable.length === 0) return;
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleModalKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleModalKeyDown);
+      previousFocus?.focus();
+    };
+  }, [closeLogoPreview, isLogoOpen]);
 
   return (
     <header className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.12] bg-shell-black/[0.92] backdrop-blur-xl">
@@ -86,7 +144,7 @@ export function Header() {
               type="button"
               className="focus-ring relative block size-8 overflow-hidden rounded-full bg-shell-green sm:size-9"
               aria-label="Open profile picture"
-              onClick={() => setIsLogoOpen(true)}
+              onClick={openLogoPreview}
             >
               <Image
                 src="/uploads/logo.jpeg"
@@ -121,11 +179,16 @@ export function Header() {
             exit={{ opacity: 0 }}
             role="dialog"
             aria-modal="true"
-            aria-label="Profile picture preview"
-            onPointerDown={() => setIsLogoOpen(false)}
+            aria-labelledby="profile-preview-title"
+            aria-describedby="profile-preview-description"
+            onPointerDown={(event) => {
+              if (event.target === event.currentTarget) closeLogoPreview();
+            }}
           >
             <motion.div
+              ref={modalRef}
               className="relative size-[min(78vw,430px)] overflow-hidden rounded-full border border-shell-green/[0.35] bg-shell-black shadow-glow"
+              tabIndex={-1}
               initial={{ opacity: 0, scale: 0.92 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.94 }}
@@ -139,11 +202,17 @@ export function Header() {
                 className="object-cover"
                 priority
               />
+              <span id="profile-preview-title" className="sr-only">
+                Profile picture preview
+              </span>
+              <span id="profile-preview-description" className="sr-only">
+                Press Escape to close this preview.
+              </span>
               <button
                 type="button"
                 className="focus-ring absolute right-5 top-5 grid size-9 place-items-center rounded-full border border-white/[0.18] bg-shell-black/[0.78] font-mono text-lg text-shell-text transition hover:border-shell-green hover:text-shell-green"
                 aria-label="Close profile picture"
-                onClick={() => setIsLogoOpen(false)}
+                onClick={closeLogoPreview}
               >
                 x
               </button>
@@ -151,6 +220,9 @@ export function Header() {
           </motion.div>
         ) : null}
       </AnimatePresence>
+      <p className="sr-only" role="status" aria-live="polite">
+        {modalStatus}
+      </p>
     </header>
   );
 }
@@ -210,12 +282,12 @@ export function Hero() {
           variants={fadeUp}
           className="mt-8 flex flex-wrap items-center gap-7"
         >
-          <a
+          <Link
             href="/projects"
             className="focus-ring inline-flex h-12 min-w-[204px] items-center justify-center rounded bg-shell-green px-8 font-mono text-base font-bold text-shell-black transition hover:shadow-glow active:scale-[0.98]"
           >
             SEE MY WORK
-          </a>
+          </Link>
           <div className="flex items-center gap-4 text-shell-muted">
             <a
               className="focus-ring transition hover:text-shell-green active:scale-90"
