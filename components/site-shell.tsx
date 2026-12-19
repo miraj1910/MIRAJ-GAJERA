@@ -1,46 +1,73 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
 import { usePathname } from "next/navigation";
-import { Header } from "@/components/portfolio";
+import { Header } from "@/components/header";
+import { PointerEffects } from "@/components/pointer-effects";
 
-const pageVariants = {
-  initial: {
-    opacity: 0,
-    y: 18,
-    filter: "blur(8px)"
+const footerLinks = [
+  { label: "Email", href: "mailto:mirajgajera1910@gmail.com", external: false },
+  { label: "GitHub", href: "https://github.com/miraj1910", external: true },
+  {
+    label: "LinkedIn",
+    href: "https://www.linkedin.com/in/miraj-gajera-b25888380?utm_source=share_via&utm_content=profile&utm_medium=member_android",
+    external: true
   },
-  animate: {
-    opacity: 1,
-    y: 0,
-    filter: "blur(0px)"
-  },
-  exit: {
-    opacity: 0,
-    y: -12,
-    filter: "blur(6px)"
-  }
-};
+  { label: "X", href: "https://x.com/GajeraMira72499", external: true }
+];
+
+function Footer() {
+  return (
+    <footer className="relative z-10 border-t border-line bg-paper/80 backdrop-blur-sm">
+      <div className="content-rail flex flex-col gap-4 py-7 sm:flex-row sm:items-center sm:justify-between">
+        <p className="label-mono text-ink-muted">© 2026 Miraj Gajera</p>
+        <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          {footerLinks.map((item) =>
+            item.external ? (
+              <a
+                key={item.label}
+                href={item.href}
+                target="_blank"
+                rel="noreferrer"
+                className="focus-ring font-mono text-xs uppercase tracking-[0.1em] text-ink-muted transition hover:text-accent"
+              >
+                {item.label}
+              </a>
+            ) : (
+              <a
+                key={item.label}
+                href={item.href}
+                className="focus-ring font-mono text-xs uppercase tracking-[0.1em] text-ink-muted transition hover:text-accent"
+              >
+                {item.label}
+              </a>
+            )
+          )}
+        </nav>
+      </div>
+    </footer>
+  );
+}
 
 export function SiteShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   return (
     <>
-      <Header />
-      <AnimatePresence mode="wait">
-        <motion.main
+      <PointerEffects />
+      <div id="app-root" className="flex min-h-screen flex-col">
+        <a href="#main-content" className="skip-link">
+          Skip to content
+        </a>
+        <Header />
+        <main
+          id="main-content"
           key={pathname}
-          variants={pageVariants}
-          initial="initial"
-          animate="animate"
-          exit="exit"
-          transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-          className="min-h-screen"
+          className="page-enter relative z-10 flex-1"
         >
           {children}
-        </motion.main>
-      </AnimatePresence>
+        </main>
+        <Footer />
+      </div>
     </>
   );
 }

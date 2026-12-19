@@ -48,35 +48,41 @@ export function AdminLoginForm() {
   }
 
   return (
-    <section className="content-rail pt-[150px] md:pt-[122px]">
-      <div className="mx-auto max-w-md terminal-border p-8">
-        <h1 className="font-mono text-2xl font-bold text-shell-text">
-          ADMIN_ACCESS
+    <section className="content-rail page-shell">
+      <div className="mx-auto max-w-md rounded border border-line bg-surface p-6 shadow-panel sm:p-9">
+        <span className="label-mono text-accent">Admin</span>
+        <h1 className="mt-3 text-2xl font-semibold tracking-[-0.03em] text-ink">
+          Sign in
         </h1>
-        <p className="mt-3 text-sm leading-6 text-shell-muted">
+        <p className="mt-3 text-sm leading-6 text-ink-muted">
           Enter the admin password to manage project records.
         </p>
+
         <form onSubmit={submitLogin} className="mt-8 space-y-5">
           <label className="block">
-            <span className="font-mono text-xs uppercase tracking-[0.2em] text-shell-muted">
-              Password
-            </span>
+            <span className="label-mono text-ink-muted">Password</span>
             <input
-              className="mt-2 h-11 w-full border border-white/[0.12] bg-shell-black px-3 font-mono text-sm text-shell-text outline-none focus:border-shell-green"
+              className="field mt-2 h-11"
               name="password"
               type="password"
+              autoComplete="current-password"
               required
             />
           </label>
-            <button
-            className="focus-ring inline-flex h-11 w-full items-center justify-center rounded bg-shell-green px-5 font-mono text-sm font-bold text-shell-black"
-              type="submit"
-              disabled={isSubmitting}
-            >
-            {isSubmitting ? "AUTHENTICATING..." : "AUTHENTICATE"}
-            </button>
+
+          <button
+            className="btn-primary h-11 w-full disabled:cursor-not-allowed disabled:opacity-60"
+            type="submit"
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? "Signing in..." : "Sign in"}
+          </button>
+
           {error ? (
-            <p className="font-mono text-xs uppercase tracking-[0.12em] text-red-400" role="alert">
+            <p
+              className="rounded-[3px] border border-danger/25 bg-danger-soft px-3 py-2.5 font-mono text-xs leading-5 text-danger"
+              role="alert"
+            >
               {error}
             </p>
           ) : null}

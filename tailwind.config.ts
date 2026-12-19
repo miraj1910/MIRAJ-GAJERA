@@ -8,37 +8,50 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        shell: {
-          black: "#050605",
-          base: "#090a0a",
-          panel: "#111213",
-          soft: "#151718",
-          border: "#2a2c2e",
-          muted: "#7d8490",
-          text: "#f2f4f0",
-          green: "#00ff57"
+        paper: "rgb(var(--c-paper) / <alpha-value>)",
+        surface: "rgb(var(--c-surface) / <alpha-value>)",
+        soft: "rgb(var(--c-soft) / <alpha-value>)",
+        ink: {
+          DEFAULT: "rgb(var(--c-ink) / <alpha-value>)",
+          soft: "rgb(var(--c-ink-soft) / <alpha-value>)",
+          muted: "rgb(var(--c-muted) / <alpha-value>)"
+        },
+        line: {
+          DEFAULT: "rgb(var(--c-line) / <alpha-value>)",
+          strong: "rgb(var(--c-line-strong) / <alpha-value>)"
+        },
+        accent: {
+          DEFAULT: "rgb(var(--c-accent) / <alpha-value>)",
+          strong: "rgb(var(--c-accent-strong) / <alpha-value>)",
+          soft: "rgb(var(--c-accent-soft) / <alpha-value>)"
+        },
+        danger: {
+          DEFAULT: "rgb(var(--c-danger) / <alpha-value>)",
+          contrast: "rgb(var(--c-danger-contrast) / <alpha-value>)",
+          soft: "rgb(var(--c-danger-soft) / <alpha-value>)"
         }
       },
       fontFamily: {
-        mono: [
-          "var(--font-space-mono)",
-          "ui-monospace",
-          "SFMono-Regular",
-          "Menlo",
-          "Consolas",
-          "monospace"
-        ],
         sans: [
           "var(--font-inter)",
           "Inter",
           "ui-sans-serif",
           "system-ui",
           "sans-serif"
+        ],
+        mono: [
+          "var(--font-plex-mono)",
+          "IBM Plex Mono",
+          "ui-monospace",
+          "SFMono-Regular",
+          "Menlo",
+          "monospace"
         ]
       },
       boxShadow: {
-        glow: "0 18px 45px rgba(0, 255, 87, 0.18)",
-        panel: "0 28px 90px rgba(0, 0, 0, 0.45)"
+        glow: "0 12px 34px rgb(var(--c-accent) / 0.16)",
+        lift: "0 20px 50px rgb(var(--c-ink) / 0.10)",
+        panel: "0 28px 80px rgb(var(--c-ink) / 0.08)"
       }
     }
   },

@@ -1,6 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" role="img" aria-label="Project thumbnail placeholder">
-  <rect width="960" height="540" fill="#0b0d0c"/>
-  <rect x="1" y="1" width="958" height="538" fill="none" stroke="#2a2c2e" stroke-width="2"/>
-  <path d="M128 396h704M128 144h704M128 144v252M832 144v252" stroke="#00ff57" stroke-opacity=".28" stroke-width="2"/>
-  <text x="480" y="284" fill="#7d8490" font-family="monospace" font-size="28" text-anchor="middle">PROJECT_THUMBNAIL</text>
+  <rect width="960" height="540" fill="#eef0ea"/>
+  <g stroke="#111813" stroke-opacity=".08" stroke-width="1">
+    <path d="M0 60h960M0 120h960M0 180h960M0 240h960M0 300h960M0 360h960M0 420h960M0 480h960"/>
+    <path d="M60 0v540M120 0v540M180 0v540M240 0v540M300 0v540M360 0v540M420 0v540M480 0v540M540 0v540M600 0v540M660 0v540M720 0v540M780 0v540M840 0v540M900 0v540"/>
+  </g>
+  <rect x="24" y="24" width="912" height="492" rx="4" fill="none" stroke="#111813" stroke-opacity=".16" stroke-width="2"/>
+  <circle cx="480" cy="238" r="46" fill="#146c37" fill-opacity=".1" stroke="#146c37" stroke-width="2"/>
+  <path d="M458 238h44M480 216v44" stroke="#146c37" stroke-width="3" stroke-linecap="round"/>
+  <text x="480" y="322" fill="#111813" fill-opacity=".72" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="22" letter-spacing="4" text-anchor="middle">PROJECT PREVIEW</text>
+  <text x="480" y="354" fill="#111813" fill-opacity=".45" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" letter-spacing="3" text-anchor="middle">IMAGE COMING SOON</text>
 </svg>

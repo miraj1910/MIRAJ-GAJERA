@@ -1,7 +1,8 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { Metadata } from "next";
+import { ArrowLeft, ArrowUpRight, Github } from "lucide-react";
 import { getProjectBySlug } from "@/lib/projects";
 
 // Slugs come from the same runtime JSON store. Render per request so renamed
@@ -18,12 +19,12 @@ export async function generateMetadata({
 
   if (!project) {
     return {
-      title: "Project Not Found | Miraj Gajera"
+      title: "Project Not Found"
     };
   }
 
   return {
-    title: `${project.title} | Miraj Gajera`,
+    title: project.title,
     description: project.shortDescription,
     openGraph: {
       title: project.title,
@@ -46,128 +47,148 @@ export default async function ProjectDetailPage({
   }
 
   return (
-    <section className="content-rail pt-[150px] md:pt-[122px]">
-      <div className="flex flex-col gap-6 border-b border-white/[0.12] pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="font-mono text-xs uppercase tracking-[0.28em] text-shell-green">
-            PROJECT_DETAIL
-          </p>
-          <h1 className="mt-4 font-mono text-[clamp(2.2rem,5vw,4.3rem)] font-black uppercase leading-tight text-shell-text">
-            {project.title}
-          </h1>
-        </div>
-        <Link
-          href="/projects"
-          className="focus-ring inline-flex h-10 items-center justify-center rounded border border-white/[0.15] px-4 font-mono text-xs font-bold text-shell-text transition hover:border-shell-green hover:text-shell-green"
-        >
-          BACK_TO_PROJECTS
-        </Link>
-      </div>
+    <section className="content-rail page-shell">
+      <Link
+        href="/projects"
+        className="focus-ring inline-flex w-fit items-center gap-2 self-start label-mono text-ink-muted transition hover:text-accent"
+      >
+        <ArrowLeft size={15} aria-hidden="true" />
+        Back to projects
+      </Link>
 
-      <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_360px]">
-        <article className="terminal-border overflow-hidden">
-          <div className="relative aspect-video border-b border-white/[0.12] bg-shell-black">
+      <header className="mt-7 border-b border-line pb-8">
+        <p className="label-mono text-accent">Project detail</p>
+        <h1 className="mt-4 break-words text-[clamp(2.25rem,5.5vw,4.5rem)] font-semibold leading-[1.02] tracking-[-0.045em] text-ink">
+          {project.title}
+        </h1>
+        <p className="mt-5 max-w-2xl text-[17px] leading-8 text-ink-muted sm:text-lg">
+          {project.shortDescription}
+        </p>
+      </header>
+
+      <div className="mt-10 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <article
+          data-spotlight
+          className="spotlight-card surface-card self-start overflow-hidden"
+        >
+          <div className="blueprint-grid relative aspect-[16/10] border-b border-line bg-soft">
             <Image
               src={project.images[0]}
               alt={`${project.title} primary screenshot`}
               fill
               priority
-              sizes="(min-width: 1024px) 850px, 100vw"
-              className="object-cover"
+              sizes="(min-width: 1024px) 800px, 100vw"
+              className="object-contain"
             />
           </div>
-          <div className="p-6 sm:p-8">
-            <h2 className="font-mono text-lg font-bold text-shell-text">
-              FULL_DESCRIPTION
+          <div className="p-6 sm:p-9">
+            <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink">
+              Overview
             </h2>
-            <p className="mt-4 whitespace-pre-line text-base leading-8 text-shell-muted">
+            <p className="mt-4 max-w-prose whitespace-pre-line text-[17px] leading-8 text-ink-soft">
               {project.fullDescription}
             </p>
           </div>
         </article>
 
-        <aside className="space-y-5">
-          <div className="terminal-border p-6">
-            <h2 className="font-mono text-xs uppercase tracking-[0.24em] text-shell-muted">
-              TECH_STACK
-            </h2>
-            <div className="mt-5 flex flex-wrap gap-2">
-              {project.techStack.map((technology) => (
-                <span
-                  key={technology}
-                  className="border border-shell-green/[0.25] bg-shell-green/[0.08] px-2.5 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-shell-green"
-                >
-                  {technology}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="terminal-border p-6">
-            <h2 className="font-mono text-xs uppercase tracking-[0.24em] text-shell-muted">
-              FEATURES
-            </h2>
-            {project.features.length ? (
-              <ul className="mt-5 space-y-3 font-mono text-sm leading-6 text-shell-muted">
-                {project.features.map((feature) => (
-                  <li key={feature} className="flex gap-2">
-                    <span className="text-shell-green">&gt;</span>
-                    <span>{feature}</span>
-                  </li>
+        <div className="space-y-6">
+          <div data-spotlight className="spotlight-card surface-card p-6">
+            <h2 className="label-mono text-ink-muted">Tech stack</h2>
+            {project.techStack.length > 0 ? (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {project.techStack.map((technology) => (
+                  <span
+                    key={technology}
+                    className="rounded-[2px] border border-accent/25 bg-accent-soft px-2.5 py-1 font-mono text-xs font-medium uppercase tracking-[0.06em] text-accent-strong"
+                  >
+                    {technology}
+                  </span>
                 ))}
-              </ul>
+              </div>
             ) : (
-              <p className="mt-5 font-mono text-sm italic text-shell-muted">
-                NO_FEATURE_LOGS_FOUND
+              <p className="mt-4 text-sm leading-6 text-ink-muted">
+                No technologies listed yet.
               </p>
             )}
           </div>
 
-          <div className="terminal-border p-6">
-            <h2 className="font-mono text-xs uppercase tracking-[0.24em] text-shell-muted">
-              LINKS
-            </h2>
-            <div className="mt-5 flex flex-wrap gap-3">
-              <a
-                href={project.liveUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="focus-ring inline-flex h-10 items-center justify-center rounded bg-shell-green px-4 font-mono text-xs font-bold text-shell-black"
-              >
-                LIVE_DEMO
-              </a>
+          <div data-spotlight className="spotlight-card surface-card p-6">
+            <h2 className="label-mono text-ink-muted">Highlights</h2>
+            {project.features.length > 0 ? (
+              <ul className="mt-4 space-y-3">
+                {project.features.map((feature) => (
+                  <li
+                    key={feature}
+                    className="flex gap-3 text-[15px] leading-7 text-ink-soft"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="mt-[11px] size-1.5 shrink-0 rounded-full bg-accent"
+                    />
+                    <span className="break-words">{feature}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-4 text-sm leading-6 text-ink-muted">
+                No highlights added yet.
+              </p>
+            )}
+          </div>
+
+          <div data-spotlight className="spotlight-card surface-card p-6">
+            <h2 className="label-mono text-ink-muted">Links</h2>
+            <div className="mt-4 flex flex-col gap-3">
+              {project.liveUrl ? (
+                <a
+                  href={project.liveUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-primary h-11 w-full"
+                >
+                  Live demo
+                  <ArrowUpRight size={15} aria-hidden="true" />
+                </a>
+              ) : null}
               {project.githubUrl ? (
                 <a
                   href={project.githubUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="focus-ring inline-flex h-10 items-center justify-center rounded border border-white/[0.15] px-4 font-mono text-xs font-bold text-shell-text transition hover:border-shell-green hover:text-shell-green"
+                  className="btn-secondary h-11 w-full"
                 >
-                  GITHUB_REPO
+                  <Github size={15} aria-hidden="true" />
+                  GitHub repo
                 </a>
               ) : null}
             </div>
           </div>
-        </aside>
+        </div>
       </div>
 
       {project.images.length > 1 ? (
-        <div className="mt-10 dashed-panel p-5">
-          <h2 className="mb-5 font-mono text-lg font-bold text-shell-text">
-            SCREENSHOTS
-          </h2>
-          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-14">
+          <div className="flex items-center gap-4 border-b border-line pb-5">
+            <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink">
+              Screenshots
+            </h2>
+            <span className="label-mono text-ink-muted">
+              {String(project.images.length - 1).padStart(2, "0")}
+            </span>
+          </div>
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
             {project.images.slice(1).map((image, index) => (
               <div
                 key={`${image}-${index}`}
-                className="relative aspect-video overflow-hidden border border-white/[0.12] bg-shell-black"
+                data-spotlight
+                className="spotlight-card relative aspect-video overflow-hidden rounded border border-line bg-soft"
               >
                 <Image
                   src={image}
                   alt={`${project.title} screenshot ${index + 2}`}
                   fill
-                  sizes="(min-width: 1280px) 390px, (min-width: 768px) 50vw, 100vw"
-                  className="object-cover"
+                  sizes="(min-width: 768px) 50vw, 100vw"
+                  className="object-contain"
                 />
               </div>
             ))}
