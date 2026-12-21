@@ -17,16 +17,17 @@ export function SectionHeading({
 }: SectionHeadingProps) {
   return (
     <header>
-      <div className="flex items-center gap-3">
-        <span className="label-mono text-accent">{index}</span>
-        <span className="h-px w-8 bg-line-strong/60" aria-hidden="true" />
-        <span className="label-mono text-ink-muted">{label}</span>
-      </div>
-      <Heading className="mt-5 max-w-3xl text-balance text-[clamp(2rem,4.2vw,3.25rem)] font-semibold leading-[1.06] tracking-[-0.035em] text-ink">
+      <p className="inline-flex items-center gap-2.5 label-mono text-ink-muted">
+        <span className="size-2 rounded-full bg-accent" aria-hidden="true" />
+        {label}
+        <span className="h-px w-6 bg-line-strong/50" aria-hidden="true" />
+        <span className="text-accent">{index}</span>
+      </p>
+      <Heading className="mt-5 max-w-3xl text-balance text-[clamp(2.25rem,4.6vw,3.8rem)] font-semibold leading-[1.04] tracking-[-0.04em] text-ink">
         {title}
       </Heading>
       {description ? (
-        <p className="mt-5 max-w-2xl text-base leading-8 text-ink-muted sm:text-lg">
+        <p className="mt-5 max-w-2xl text-[17px] leading-8 text-ink-soft">
           {description}
         </p>
       ) : null}

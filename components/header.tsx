@@ -87,9 +87,9 @@ export function Header() {
         onClose={closeLogoPreview}
         labelledBy="profile-preview-title"
         describedBy="profile-preview-description"
-        panelClassName="relative w-full max-w-[420px] rounded-md border border-line bg-surface p-3 shadow-panel"
+        panelClassName="relative w-full max-w-[420px] rounded-[18px] border border-line bg-surface p-3 shadow-panel"
       >
-        <div className="relative aspect-square overflow-hidden rounded-[3px] bg-soft">
+        <div className="relative aspect-square overflow-hidden rounded-[12px] bg-soft">
           <Image
             src="/uploads/logo.jpeg"
             alt="Miraj Gajera profile picture"

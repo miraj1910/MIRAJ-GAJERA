@@ -47,7 +47,8 @@ const config: Config = {
         ]
       },
       boxShadow: {
-        panel: "0 28px 80px rgb(var(--c-ink) / 0.08)"
+        panel:
+          "0 32px 68px -36px rgb(17 24 19 / 0.32), 0 2px 4px rgb(17 24 19 / 0.04)"
       }
     }
   },

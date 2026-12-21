@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { PageDecor } from "@/components/page-decor";
 import { ProjectSheet } from "@/components/project-sheet";
 import { getProjectBySlug, getProjects } from "@/lib/projects";
 
@@ -51,44 +52,48 @@ export default async function ProjectDetailPage({
   const extraImages = project.images.slice(3);
 
   return (
-    <section className="content-rail page-shell">
-      <Link
-        href="/projects"
-        className="focus-ring inline-flex w-fit items-center gap-2 self-start label-mono text-ink-muted transition hover:text-accent"
-      >
-        <ArrowLeft size={15} aria-hidden="true" />
-        Back to projects
-      </Link>
+    <section className="page-section page-shell">
+      <PageDecor />
 
-      <div className="mt-6">
-        <ProjectSheet
-          project={project}
-          index={projectIndex + 1}
-          total={projects.length}
-          variant="detail"
-          headingLevel="h1"
-        />
-      </div>
+      <div className="page-frame">
+        <Link
+          href="/projects"
+          className="focus-ring inline-flex w-fit items-center gap-2 rounded-full border border-line bg-surface/90 px-4 py-2.5 label-mono text-[11px] text-ink-muted shadow-[0_10px_22px_-18px_rgba(17,24,19,0.45)] transition hover:border-accent/50 hover:text-accent"
+        >
+          <ArrowLeft size={14} aria-hidden="true" />
+          Back to projects
+        </Link>
 
-      {extraImages.length > 0 ? (
-        <div className="mt-6 grid gap-4 sm:grid-cols-3">
-          {extraImages.map((image, index) => (
-            <figure
-              key={`${image}-${index}`}
-              className="relative aspect-[4/3] overflow-hidden border border-line bg-soft"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={image}
-                alt={`${project.title} screenshot ${index + 4}`}
-                loading="lazy"
-                decoding="async"
-                className="h-full w-full object-cover grayscale transition duration-500 hover:grayscale-0"
-              />
-            </figure>
-          ))}
+        <div className="mt-6">
+          <ProjectSheet
+            project={project}
+            index={projectIndex + 1}
+            total={projects.length}
+            variant="detail"
+            headingLevel="h1"
+          />
         </div>
-      ) : null}
+
+        {extraImages.length > 0 ? (
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+            {extraImages.map((image, index) => (
+              <figure
+                key={`${image}-${index}`}
+                className="relative aspect-[4/3] overflow-hidden rounded-[14px] border border-line bg-soft shadow-[0_18px_34px_-26px_rgba(17,24,19,0.4)]"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={image}
+                  alt={`${project.title} screenshot ${index + 4}`}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-full w-full object-cover grayscale transition duration-500 hover:grayscale-0"
+                />
+              </figure>
+            ))}
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }
