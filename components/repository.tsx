@@ -8,7 +8,7 @@ export function RepositoryTabs({ projects = [] }: { projects?: Project[] }) {
     <section id="projects" className="content-rail page-shell">
       <SectionHeading
         as="h1"
-        index="02"
+        index="01"
         label="Projects"
         title={
           <>

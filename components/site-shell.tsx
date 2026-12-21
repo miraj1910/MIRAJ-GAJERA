@@ -17,10 +17,10 @@ const footerLinks = [
 
 function Footer() {
   return (
-    <footer className="relative z-10 border-t border-line bg-paper/80 backdrop-blur-sm">
-      <div className="content-rail flex flex-col gap-4 py-7 sm:flex-row sm:items-center sm:justify-between">
-        <p className="label-mono text-ink-muted">© 2026 Miraj Gajera</p>
-        <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-5 gap-y-1">
+    <footer className="relative z-10 border-t border-line/70 bg-paper/60 backdrop-blur-sm">
+      <div className="page-gutter flex flex-col gap-4 py-5 sm:flex-row sm:items-center sm:justify-between">
+        <p className="label-mono text-[11px] text-ink-muted">© 2026 Miraj Gajera</p>
+        <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-6 gap-y-1">
           {footerLinks.map((item) =>
             item.external ? (
               <a
@@ -28,7 +28,7 @@ function Footer() {
                 href={item.href}
                 target="_blank"
                 rel="noreferrer"
-                className="focus-ring font-mono text-xs uppercase tracking-[0.1em] text-ink-muted transition hover:text-accent"
+                className="focus-ring inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted transition hover:text-accent"
               >
                 {item.label}
               </a>
@@ -36,7 +36,7 @@ function Footer() {
               <a
                 key={item.label}
                 href={item.href}
-                className="focus-ring font-mono text-xs uppercase tracking-[0.1em] text-ink-muted transition hover:text-accent"
+                className="focus-ring inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted transition hover:text-accent"
               >
                 {item.label}
               </a>

@@ -8,7 +8,6 @@ import { X } from "lucide-react";
 import { Modal } from "@/components/modal";
 
 const navItems = [
-  { label: "About", href: "/about" },
   { label: "Projects", href: "/projects" },
   { label: "Contact", href: "/logs" }
 ];
@@ -21,12 +20,16 @@ export function Header() {
   const closeLogoPreview = useCallback(() => setIsLogoOpen(false), []);
 
   return (
-    <header className="fixed inset-x-0 top-0 z-40 border-b border-line bg-paper/85 backdrop-blur-xl">
+    <header className="fixed inset-x-0 top-0 z-40 border-b border-line/70 bg-paper/80 backdrop-blur-xl">
       <nav
-        className="content-rail flex h-[var(--header-h)] items-center justify-between gap-2"
+        className="page-gutter flex h-[var(--header-h)] w-full items-center justify-between gap-2"
         aria-label="Primary navigation"
       >
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-3.5">
+          <span className="hidden items-center gap-2.5 sm:flex" aria-hidden="true">
+            <span className="size-2 bg-accent" />
+            <span className="h-px w-5 bg-line" />
+          </span>
           <button
             type="button"
             className="focus-ring relative block size-10 shrink-0 overflow-hidden rounded-full bg-soft ring-1 ring-line-strong/30 transition hover:ring-accent/60"
@@ -42,11 +45,11 @@ export function Header() {
               priority
             />
           </button>
-          <Link href="/" className="focus-ring flex min-h-11 items-center">
-            <span className="font-mono text-sm font-semibold uppercase tracking-[0.08em] text-ink min-[430px]:hidden">
+          <Link href="/" className="focus-ring flex min-h-11 items-center whitespace-nowrap">
+            <span className="font-mono text-[15px] font-semibold uppercase leading-none tracking-[0.12em] text-ink min-[430px]:hidden">
               Miraj
             </span>
-            <span className="hidden font-mono text-sm font-semibold uppercase tracking-[0.08em] text-ink min-[430px]:inline">
+            <span className="hidden font-mono text-[17px] font-semibold uppercase leading-none tracking-[0.12em] text-ink min-[430px]:inline">
               Miraj Gajera
             </span>
           </Link>
@@ -62,8 +65,8 @@ export function Header() {
                 key={item.href}
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
-                className={`focus-ring relative inline-flex min-h-11 items-center px-1.5 font-mono text-[11px] uppercase tracking-[0.08em] transition sm:px-3 sm:text-xs sm:tracking-[0.12em] ${
-                  isActive ? "text-accent" : "text-ink-muted hover:text-ink"
+                className={`focus-ring relative inline-flex min-h-11 items-center px-1.5 font-mono text-[11px] uppercase tracking-[0.1em] transition sm:px-3 sm:text-xs sm:tracking-[0.14em] ${
+                  isActive ? "font-medium text-ink" : "text-ink-muted hover:text-ink"
                 }`}
               >
                 {item.label}

@@ -15,7 +15,7 @@ export function ContactCta() {
     <section id="contact" className="content-rail page-shell">
       <SectionHeading
         as="h1"
-        index="03"
+        index="02"
         label="Contact"
         title={
           <>

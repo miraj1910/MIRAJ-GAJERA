@@ -41,7 +41,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Miraj Gajera | Software & Embedded Systems",
     description:
-      "Designing efficient systems for the real world through web technologies, embedded systems, and performance-focused engineering.",
+      "A learner who is learning with developing.",
     type: "website"
   }
 };

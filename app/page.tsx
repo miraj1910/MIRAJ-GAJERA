@@ -1,10 +1,5 @@
-import { Hero, SystemProfile } from "@/components/portfolio";
+import { Hero } from "@/components/portfolio";
 
 export default function Home() {
-  return (
-    <>
-      <Hero />
-      <SystemProfile />
-    </>
-  );
+  return <Hero />;
 }

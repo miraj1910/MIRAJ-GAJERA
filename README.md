@@ -4,7 +4,7 @@ Personal portfolio built with Next.js, TypeScript, and Tailwind CSS.
 
 ## Features
 
-- Portfolio home, about, logs, and project pages
+- Portfolio home, projects, and contact pages
 - Project records read from `data/projects.json`
 - Responsive interface with custom motion and pointer effects
 
