@@ -15,5 +15,22 @@
     "liveUrl": "https://x.com/GajeraMira72499",
     "createdAt": "2026-05-13T06:53:08.165Z",
     "updatedAt": "2026-05-13T06:53:08.165Z"
+  },
+  {
+    "id": "5ee86bac-b208-4cf4-9a1f-1a12a4885967",
+    "slug": "sds",
+    "title": "second",
+    "shortDescription": "asv",
+    "fullDescription": "asvaevr",
+    "images": [
+      "/uploads/projects/placeholder.svg"
+    ],
+    "techStack": [
+      "react"
+    ],
+    "features": [],
+    "liveUrl": "http://localhost:3000/local-admin",
+    "createdAt": "2026-12-21T18:24:16.514Z",
+    "updatedAt": "2026-12-21T18:24:16.514Z"
   }
 ]

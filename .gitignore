@@ -34,3 +34,7 @@ data/*.tmp
 
 # typescript incremental build info
 *.tsbuildinfo
+
+# local-only project manager (never commit or push)
+/app/local-admin/
+/app/api/local-admin/
