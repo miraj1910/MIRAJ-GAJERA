@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { RepositoryTabs } from "@/components/portfolio";
 import { getProjects } from "@/lib/projects";
 
-// Project data is a JSON file mutated at runtime. Render per request so the
-// listing never serves a build-time snapshot.
+// Project data is read from a JSON file. Render per request so the listing
+// reflects the current file contents.
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {

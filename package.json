@@ -7,11 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "migrate:project-ids": "node scripts/migrate-project-ids.mjs",
-    "test": "vitest run"
+    "migrate:project-ids": "node scripts/migrate-project-ids.mjs"
   },
   "dependencies": {
-    "framer-motion": "^11.18.2",
     "lucide-react": "^0.468.0",
     "next": "^16.5.0",
     "react": "^19.3.1",

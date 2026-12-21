@@ -26,9 +26,7 @@ const config: Config = {
           soft: "rgb(var(--c-accent-soft) / <alpha-value>)"
         },
         danger: {
-          DEFAULT: "rgb(var(--c-danger) / <alpha-value>)",
-          contrast: "rgb(var(--c-danger-contrast) / <alpha-value>)",
-          soft: "rgb(var(--c-danger-soft) / <alpha-value>)"
+          DEFAULT: "rgb(var(--c-danger) / <alpha-value>)"
         }
       },
       fontFamily: {
@@ -49,8 +47,6 @@ const config: Config = {
         ]
       },
       boxShadow: {
-        glow: "0 12px 34px rgb(var(--c-accent) / 0.16)",
-        lift: "0 20px 50px rgb(var(--c-ink) / 0.10)",
         panel: "0 28px 80px rgb(var(--c-ink) / 0.08)"
       }
     }

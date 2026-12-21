@@ -51,7 +51,7 @@ export function PointerEffects() {
 
       const target = event.target instanceof Element ? event.target : null;
       const isInteractive = Boolean(
-        target?.closest("a, button, input, textarea, select, label, [data-pointer='hover']")
+        target?.closest("a, button, input, textarea, select, label")
       );
       root.classList.toggle("pointer-on-link", isInteractive);
 
